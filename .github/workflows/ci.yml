@@ -62,6 +62,7 @@ jobs:
     # https://github.com/softprops/action-gh-release?tab=readme-ov-file#permissions
     permissions:
       contents: write
+      id-token: write
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -105,10 +106,7 @@ jobs:
         body_path: "${{ runner.temp }}/release_notes.md"
         draft: false
         prerelease: ${{ env.IS_PRERELEASE }}
-    - name: Build and publish
-      env:
-        TWINE_USERNAME: ${{ secrets.PYPI_USERNAME }}
-        TWINE_PASSWORD: ${{ secrets.PYPI_PASSWORD }}
+    - name: Build distributions
       run: |
         if [ "$IS_PRERELEASE" == true ]; then
           echo "DEBUG: This is a pre-release"
@@ -116,4 +114,44 @@ jobs:
           echo "DEBUG: This is a final release"
         fi
         python -m build
-        twine upload dist/*
+    - name: Authenticate to Google Cloud (OSS Exit Gate WIF)
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      with:
+        workload_identity_provider: 'projects/305452601764/locations/global/workloadIdentityPools/builders/providers/github'
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+    - name: Clean up stale releases from staging repo
+      run: |
+        set -euo pipefail
+        packages=$(gcloud artifacts packages list \
+          --project="oss-exit-gate-prod" \
+          --location="us" \
+          --repository="nanoemoji--pypi" \
+          --format="value(name)" 2>/dev/null || true)
+        for pkg in ${packages}; do
+          gcloud artifacts packages delete "${pkg}" \
+            --project="oss-exit-gate-prod" \
+            --location="us" \
+            --repository="nanoemoji--pypi" \
+            --quiet || true
+        done
+    - name: Stage package in OSS Exit Gate Artifact Registry and trigger release
+      env:
+        RUN_ID: ${{ github.run_id }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        set +x
+        TOKEN="$(gcloud auth print-access-token)"
+        echo "::add-mask::${TOKEN}"
+        TWINE_USERNAME="oauth2accesstoken" TWINE_PASSWORD="${TOKEN}" \
+          python3 -m twine upload \
+            --repository-url https://us-python.pkg.dev/oss-exit-gate-prod/nanoemoji--pypi/ \
+            --non-interactive \
+            --skip-existing \
+            dist/*
+        unset TOKEN
+        printf '{"publish_all": true}\n' > manifest.json
+        unset CLOUDSDK_CORE_PROJECT
+        gcloud storage cp manifest.json \
+          "gs://oss-exit-gate-prod-projects-bucket/nanoemoji/pypi/manifests/manifest-${RUN_ID}-${RUN_ATTEMPT}.json"
