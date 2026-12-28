@@ -35,7 +35,32 @@ import pytest
             "1f9d1-200d-1f91d-200d-1f9d1.svg",
             (0x1F9D1, 0x200D, 0x1F91D, 0x200D, 0x1F9D1),
         ),
+        # Full path and bare stem
+        ("/path/to/emoji_u1f378.svg", (0x1F378,)),
+        ("emoji_u1f378", (0x1F378,)),
+        # Leading u without emoji_
+        ("u0301.svg", (0x0301,)),
     ],
 )
 def test_codepoints_from_filename(filename, expected_codepoints):
     assert expected_codepoints == codepoints.from_filename(filename)
+
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "tofu.svg",
+        "/path/to/1f378/tofu.svg",
+        "emoji_u.svg",
+        "emoji_u_1f378.svg",
+        "1f378_.svg",
+        "-1f378.svg",
+        "1f378--200d.svg",
+        "cat.svg",
+        "u.svg",
+        "use.svg",
+    ],
+)
+def test_codepoints_from_bad_filename(filename):
+    with pytest.raises(ValueError):
+        codepoints.from_filename(filename)

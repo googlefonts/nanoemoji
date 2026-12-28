@@ -21,7 +21,6 @@ import subprocess
 import sys
 from lxml import etree
 from fontTools import ttLib
-from nanoemoji import codepoints
 from nanoemoji import config
 from nanoemoji import features
 from nanoemoji.glyph import glyph_name
@@ -80,7 +79,7 @@ def color_font_config(
         tmp_dir = Path(tempfile.gettempdir())
     svgs = tuple(locate_test_file(s) for s in svgs)
     fea_file = tmp_dir / "test.fea"
-    rgi_seqs = tuple(codepoints.from_filename(str(f)) for f in svgs)
+    rgi_seqs = tuple(cps for idx, f in enumerate(svgs) if (cps := codepoint_fn(f, idx)))
     with open(fea_file, "w") as f:
         f.write(features.generate_fea(rgi_seqs))
 

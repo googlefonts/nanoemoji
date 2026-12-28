@@ -15,15 +15,19 @@
 """Helps deal with emoji codepoints."""
 
 import os
+from pathlib import PurePath
 import regex
 import absl
 
 
 def from_filename(filename):
-    match = regex.search(r"(?:^emoji_u)?(?:[-_]?([0-9a-fA-F]{1,}))+", filename)
+    stem = PurePath(filename).stem
+    match = regex.fullmatch(
+        r"(?:(?:emoji_)?u)?([0-9a-fA-F]+)(?:[-_]([0-9a-fA-F]+))*", stem
+    )
     if not match:
         raise ValueError(f"Bad filename {filename}; unable to extract codepoints")
-    return tuple(int(s, 16) for s in match.captures(1))
+    return tuple(int(s, 16) for s in match.captures(1) + match.captures(2))
 
 
 def string(codepoints):
